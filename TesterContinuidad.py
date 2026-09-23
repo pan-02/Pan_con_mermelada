@@ -1,3 +1,4 @@
+print("hola mundo")
 class TesterContinuidad:
 	"""Representa un comprobador básico de continuidad."""
 
