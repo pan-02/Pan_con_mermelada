@@ -1,3 +1,6 @@
 fhtgkjhyklhgulykhik
 hola amorcito
 jskajskajs
+
+Instalar esp32 MicroPython
+Instalar Python¿
