@@ -1,0 +1,12 @@
+Aqui agregar tareas hechas, gracias
+
+To-do
+1. Definir la pantalla
+2. Definir variables 
+3. Definir pines
+4. Servidor local/nube
+5. Monitoreo estado (pines)
+6. Conteo de arnes (piezas totales, buenas, malas)
+7. 
+
+

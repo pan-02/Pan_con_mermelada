@@ -1,0 +1,12 @@
+Distributario
+
+To-Do 
+1. Motores //PAN
+2. Encendido/Paro¿? (Fisico)  //MERMELADA
+
+3. HTML //MERMELADA
+4. Servidor de cliente (local) //PAN
+
+5. Checar los pines (celeste y abraham)
+6.
+
