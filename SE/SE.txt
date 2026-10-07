@@ -1,12 +1,18 @@
 Aqui agregar tareas hechas, gracias
 
 To-do
-1. Definir la pantalla
-2. Definir variables 
+1. ---Definir la pantalla
+2. ---Definir variables 
 3. Definir pines
-4. Servidor local/nube
-5. Monitoreo estado (pines)
-6. Conteo de arnes (piezas totales, buenas, malas)
-7. 
+4. -Servidor local/nube
+5. ------Monitoreo estado (pines)
+6. *Conteo de arnes (piezas totales, buenas, malas)
+7. *Que veremos en la pantalla (HTML)
 
+Reparticion tareas 
 
+1. Programar monitor/ orange pi
+2. Hacer base de datos/ servidor local
+3. HTML de interfaz
+4. Contadoorrr
+5. 
