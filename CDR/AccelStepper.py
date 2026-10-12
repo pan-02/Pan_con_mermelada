@@ -8,7 +8,7 @@ def constrain(val, min_val, max_val):
     return min(max_val, max(min_val, val))
 
 
-DIRECTION_CCW = 0,  # Counter-Clockwise
+DIRECTION_CCW = 0  # Counter-Clockwise
 DIRECTION_CW = 1  # Clockwise
 
 FUNCTION = 0  # Use the functional interface, implementing your own driver functions (internal use only)
