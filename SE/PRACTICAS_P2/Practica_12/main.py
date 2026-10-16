@@ -17,3 +17,4 @@ while True:
             time.sleep_ms(50)                     # antirrebote
         anterior[i] = actual
     time.sleep_ms(10)
+    
