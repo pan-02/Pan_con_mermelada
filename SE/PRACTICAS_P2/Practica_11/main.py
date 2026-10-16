@@ -1,8 +1,8 @@
 from machine import Pin
 import time
 
-rojo     = Pin(27, Pin.OUT)
-amarillo = Pin(26, Pin.OUT)
+rojo     = Pin(13, Pin.OUT)
+amarillo = Pin(12, Pin.OUT)
 verde    = Pin(14, Pin.OUT)
 
 def parpadear(led, segundos):
