@@ -2,7 +2,7 @@ from machine import Pin
 import time
 
 pines_led   = [13, 12, 14]
-pines_boton = [27, 26, 25]
+pines_boton = [32, 33, 25]
 
 leds    = [Pin(p, Pin.OUT) for p in pines_led]
 botones = [Pin(p, Pin.IN, Pin.PULL_UP) for p in pines_boton]
