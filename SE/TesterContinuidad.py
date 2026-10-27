@@ -2,7 +2,7 @@ from machine import Pin
 import time
 
 # Botones de doble contacto 
-BOTON1 = Pin(14, Pin.PULL_UP)d
+BOTON1 = Pin(14, Pin.PULL_UP)
 BOTON2 = Pin(27, Pin.PULL_UP)
 
 # Relé / transistor que energiza el circuito de potencia y control
