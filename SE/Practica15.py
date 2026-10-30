@@ -10,7 +10,7 @@ m2_b = Pin(12, Pin.OUT)
 
 # Botones con resistencia pull-up interna: valen 1 en reposo y 0 al presionarlos,
 # así no se necesitan resistencias externas.
-btn_izq = Pin(32, Pin.IN, Pin.PULL_UP)
+btn_izq = Pin(25, Pin.IN, Pin.PULL_UP)
 btn_der = Pin(33, Pin.IN, Pin.PULL_UP)
 
 
