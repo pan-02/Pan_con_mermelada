@@ -1,12 +1,12 @@
+import time
 from machine import Pin
-from time import sleep_ms
 
 # Cada motor usa 2 pines del driver (L298N): el sentido de giro depende
 # de cuál de los dos pines está en 1 y cuál en 0.
 m1_a = Pin(26, Pin.OUT)
 m1_b = Pin(27, Pin.OUT)
-m2_a = Pin(16, Pin.OUT)
-m2_b = Pin(17, Pin.OUT)
+m2_a = Pin(14, Pin.OUT)
+m2_b = Pin(12, Pin.OUT)
 
 # Botones con resistencia pull-up interna: valen 1 en reposo y 0 al presionarlos,
 # así no se necesitan resistencias externas.
@@ -23,10 +23,16 @@ def mover(a, b):
 
 
 while True:
-    if btn_izq.value() == 0:
-        mover(1, 0)      # giro izquierdo mientras se mantiene el botón
-    elif btn_der.value() == 0:
-        mover(0, 1)      # giro derecho mientras se mantiene el botón
-    else:
-        mover(0, 0)      # sin botón presionado, los motores se detienen
-    sleep_ms(20)         # pausa corta para evitar rebotes del botón
+    if btn_izq.value() == 0 and btn_der.value() == 1:
+        mover(1, 0)
+        time.sleep(0.25)
+                                 # giro izquierdo mientras se mantiene el botón
+    elif btn_der.value() == 0 and btn_izq.value() == 1:
+        mover(0, 1)
+        time.sleep(0.25) 
+
+    elif btn_izq.value() == 0 and btn_der.value() == 0:
+        mover(0, 0)
+        time.sleep(0.25)
+               # giro derecho mientras se mantiene el botón      # sin botón presionado, los motores se detienen     # pausa corta para evitar rebotes del botón
+    
