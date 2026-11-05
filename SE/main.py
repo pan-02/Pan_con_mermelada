@@ -2,7 +2,7 @@
 import time
 from machine import Pin
 
-# Puntos de prueba: cada salida se conecta por el arnés a su entrada
+# Puntos de prueba: cada salida se conecta por el arnés a su entrada    
 PUNTOS_PRUEBA = [
     {"nombre": "Punto 1", "salida": Pin(5,  Pin.OUT), "entrada": Pin(26, Pin.IN)},
     {"nombre": "Punto 2", "salida": Pin(18, Pin.OUT), "entrada": Pin(25, Pin.IN)},
