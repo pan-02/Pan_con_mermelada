@@ -14,6 +14,7 @@ except serial.SerialException as e:
 buenos = malos = 0
 ESPERA = 5  # segundos entre arnés y arnés
 TIMEOUT_TOTAL = 3  # segundos máximos esperando una respuesta válida
+NUM_PUNTOS = 8
 resultados = queue.Queue()  # el hilo de comunicación deja aquí la respuesta
 
 root = tk.Tk()
@@ -22,13 +23,14 @@ root.title("Tester de continuidad")
 estado = tk.Label(root, text="LISTO", font=("Arial", 40), width=20, bg="gray")
 estado.pack(pady=10)
 
-# Un indicador por punto, equivalente a los LEDs físicos
+# Un indicador por punto, equivalente a los LEDs físicos (2 filas de 4)
 marco = tk.Frame(root)
 marco.pack(pady=10)
 indicadores = []
-for i in range(4):
+for i in range(NUM_PUNTOS):
+    fila, col = divmod(i, 4)
     lbl = tk.Label(marco, text=f"Punto {i+1}", font=("Arial", 16), width=10, height=3, bg="gray")
-    lbl.grid(row=0, column=i, padx=5)
+    lbl.grid(row=fila, column=col, padx=5, pady=5)
     indicadores.append(lbl)
 
 conteo = tk.Label(root, text="Buenos: 0   Malos: 0", font=("Arial", 20))

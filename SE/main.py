@@ -1,61 +1,100 @@
 #CODIGO_TESTER
 import time
-from machine import Pin
+from machine import Pin, PWM
 
-# Puntos de prueba: cada salida se conecta por el arnés a su entrada    
+# ---------- Puntos de prueba (8 cables: salida -> arnés -> entrada) ----------
+# Los pines 36 y 39 son "solo entrada" y no tienen resistencia interna de
+# ESP32, por eso van sin "pull": llevan resistencia externa (ya contemplada
+# en el hardware).
 PUNTOS_PRUEBA = [
-    {"nombre": "Punto 1", "salida": Pin(5,  Pin.OUT), "entrada": Pin(26, Pin.IN)},
-    {"nombre": "Punto 2", "salida": Pin(18, Pin.OUT), "entrada": Pin(25, Pin.IN)},
-    {"nombre": "Punto 3", "salida": Pin(19, Pin.OUT), "entrada": Pin(33, Pin.IN)},
-    {"nombre": "Punto 4", "salida": Pin(21, Pin.OUT), "entrada": Pin(32, Pin.IN)},
+    {"nombre": "Punto 1", "salida": Pin(32, Pin.OUT), "entrada": Pin(21, Pin.IN)},
+    {"nombre": "Punto 2", "salida": Pin(33, Pin.OUT), "entrada": Pin(19, Pin.IN)},
+    {"nombre": "Punto 3", "salida": Pin(25, Pin.OUT), "entrada": Pin(18, Pin.IN)},
+    {"nombre": "Punto 4", "salida": Pin(26, Pin.OUT), "entrada": Pin(5,  Pin.IN)},
+    {"nombre": "Punto 5", "salida": Pin(27, Pin.OUT), "entrada": Pin(36, Pin.IN)},
+    {"nombre": "Punto 6", "salida": Pin(14, Pin.OUT), "entrada": Pin(39, Pin.IN)},
+    {"nombre": "Punto 7", "salida": Pin(13, Pin.OUT), "entrada": Pin(16, Pin.IN)},
+    {"nombre": "Punto 8", "salida": Pin(4,  Pin.OUT), "entrada": Pin(17, Pin.IN)},
 ]
 
-# Indicadores físicos de continuidad
-#LED_CONTINUIDAD = [
-   # {"nombre": "LED Punto 1", "VERDE": Pin(13, Pin.OUT), "ROJO": Pin(12, Pin.OUT)},
-    #{"nombre": "LED Punto 2", "VERDE": Pin(14, Pin.OUT), "ROJO": Pin(27, Pin.OUT)},
-    #{"nombre": "LED Punto 3", "VERDE": Pin(26, Pin.OUT), "ROJO": Pin(25, Pin.OUT)},
-    #{"nombre": "LED Punto 4", "VERDE": Pin(33, Pin.OUT), "ROJO": Pin(32, Pin.OUT)},
-#]
+# ---------- Botones de seguridad ----------
+# OJO: el pin 4 original de SEGURIDAD_2 ahora es la Salida del Punto 8,
+# por eso el segundo botón se movió al pin 15 (libre, sin chocar con el arnés).
+SEGURIDAD_1 = Pin(34,  Pin.IN, pull=Pin.PULL_UP)
+SEGURIDAD_2 = Pin(35, Pin.IN, pull=Pin.PULL_UP)
 
-# Botones de seguridad
-SEGURIDAD_1 = Pin(2, Pin.IN, pull=Pin.PULL_UP)
-SEGURIDAD_2 = Pin(4, Pin.IN, pull=Pin.PULL_UP)
+# ---------- Indicadores de estado ----------
+LED_VERDE = Pin(23, Pin.OUT)  # encendido mientras se ejecuta una prueba
+LED_ROJO  = Pin(22, Pin.OUT)  # encendido cuando NO se está probando (en espera)
+
+# Buzzer pasivo: necesita PWM para sonar (a diferencia de uno activo, que
+# suena solo con encenderlo/apagarlo)
+buzzer = PWM(Pin(12), freq=1000, duty=0)
+
+
+def pitido(frecuencia, duracion_ms):
+    buzzer.freq(frecuencia)
+    buzzer.duty(512)   # ~50% de ciclo útil = tono audible
+    time.sleep_ms(duracion_ms)
+    buzzer.duty(0)      # silencio
+
+
+def seguridad_activa():
+    """True solo si los DOS botones están presionados al mismo tiempo."""
+    return SEGURIDAD_1.value() == 0 and SEGURIDAD_2.value() == 0
 
 
 def prueba_continuidad():
-    fallos = []  # números de punto sin continuidad
-
+    """Devuelve la lista de puntos fallidos, o None si se soltó algún
+    botón de seguridad a la mitad del proceso (prueba abortada)."""
     for punto in PUNTOS_PRUEBA:
-        punto["salida"].value(1)  # activa todas las salidas
-    time.sleep(0.1)  # pausa para estabilizar
+        punto["salida"].value(1)   # activa todas las salidas
+    time.sleep(0.1)                 # pausa para estabilizar
 
+    if not seguridad_activa():      # se soltó un botón durante la prueba
+        for punto in PUNTOS_PRUEBA:
+            punto["salida"].value(0)
+        return None
+
+    fallos = []  # números de punto sin continuidad
     for i, punto in enumerate(PUNTOS_PRUEBA):
         ok = punto["entrada"].value() == 1  # 1 = llegó la señal = hay continuidad
-        #LED_CONTINUIDAD[i]["VERDE"].value(1 if ok else 0)
-        #LED_CONTINUIDAD[i]["ROJO"].value(0 if ok else 1)
         if not ok:
-            fallos.append(i + 1)  # guarda el punto que falló
+            fallos.append(i + 1)
 
     for punto in PUNTOS_PRUEBA:
-        punto["salida"].value(0)  # deja las salidas apagadas
+        punto["salida"].value(0)   # deja las salidas apagadas
     return fallos
 
 
-# Estado inicial: todo apagado
+def ejecutar_prueba():
+    LED_ROJO.value(0)
+    LED_VERDE.value(1)
+    pitido(1200, 120)          # pitido de inicio
+
+    fallos = prueba_continuidad()
+
+    pitido(700, 200)           # pitido de fin
+    LED_VERDE.value(0)
+    LED_ROJO.value(1)
+    return fallos
+
+
+# ---------- Estado inicial ----------
 for punto in PUNTOS_PRUEBA:
     punto["salida"].value(0)
+LED_VERDE.value(0)
+LED_ROJO.value(1)   # en espera: rojo encendido
 
-# Espera la orden "T" de la PC y responde OK, FAIL:puntos o SEGURIDAD.
-# Nota: al usar input()/print() normales (REPL), el ESP32 hace eco de
-# cada caracter que recibe antes de responder. Es normal: la GUI ya
-# está hecha para ignorar ese eco y quedarse solo con la respuesta real.
+# Espera la orden "T" de la PC y responde OK, FAIL:puntos o SEGURIDAD
 while True:
     orden = input().strip()
     if orden == "T":
-        if SEGURIDAD_1.value() == 0 and SEGURIDAD_2.value() == 0:
-            fallos = prueba_continuidad()
-            print("OK" if not fallos else "FAIL:" + ",".join(map(str, fallos)))
+        if seguridad_activa():
+            fallos = ejecutar_prueba()
+            if fallos is None:
+                print("SEGURIDAD")   # se soltó un botón a medio proceso
+            else:
+                print("OK" if not fallos else "FAIL:" + ",".join(map(str, fallos)))
         else:
-            # Se pidió la prueba pero no están presionados los dos botones de seguridad
             print("SEGURIDAD")
