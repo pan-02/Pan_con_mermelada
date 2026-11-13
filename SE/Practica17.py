@@ -14,6 +14,8 @@ vel_m2 = PWM(Pin(33), freq=1000)
 trig = Pin(5, Pin.OUT)
 echo = Pin(18, Pin.IN)
 
+
+
 led_verde = Pin(21, Pin.OUT)
 led_amarillo = Pin(22, Pin.OUT)
 led_rojo = Pin(23, Pin.OUT)
