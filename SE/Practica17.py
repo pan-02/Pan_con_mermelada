@@ -4,21 +4,19 @@ from time import sleep_ms, sleep_us
 # Dirección fija: ambos motores giran siempre en el mismo sentido.
 Pin(26, Pin.OUT).value(1)
 Pin(27, Pin.OUT).value(0)
-Pin(16, Pin.OUT).value(1)
-Pin(17, Pin.OUT).value(0)
+Pin(12, Pin.OUT).value(1)
+Pin(14, Pin.OUT).value(0)
 
 # La velocidad se controla con PWM en los pines de habilitación del driver.
-vel_m1 = PWM(Pin(25), freq=1000)
-vel_m2 = PWM(Pin(33), freq=1000)
+vel_m1 = PWM(Pin(33), freq=1000)
+
 
 trig = Pin(5, Pin.OUT)
 echo = Pin(18, Pin.IN)
 
-
-
-led_verde = Pin(21, Pin.OUT)
-led_amarillo = Pin(22, Pin.OUT)
-led_rojo = Pin(23, Pin.OUT)
+led_verde = Pin(32, Pin.OUT)
+led_amarillo = Pin(13, Pin.OUT)
+led_rojo = Pin(5, Pin.OUT)
 
 # Rango de distancias (cm) en el que la mano cambia la velocidad:
 # a 5 cm o menos los motores van al mínimo; a 40 cm o más, al máximo.
