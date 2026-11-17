@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>Controlador Virtual</title>
+	<style>
+		body {
+			font-family: Arial, sans-serif;
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			justify-content: center;
+			height: 100vh;
+			margin: 0;
+			background: #f4f4f4;
+		}
+		h1 {
+			margin-bottom: 40px;
+		}
+		.cross-buttons {
+			display: grid;
+			grid-template-rows: repeat(3, 60px);
+			grid-template-columns: repeat(3, 60px);
+			gap: 10px;
+		}
+		.cross-buttons button {
+			font-size: 18px;
+			padding: 0;
+			width: 60px;
+			height: 60px;
+			border-radius: 8px;
+			border: 1px solid #888;
+			background: #fff;
+			cursor: pointer;
+			transition: background 0.2s;
+		}
+		.cross-buttons button:hover {
+			background: #e0e0e0;
+		}
+		.empty {
+			background: none;
+			border: none;
+			cursor: default;
+		}
+		.status-label {
+			margin-bottom: 20px;
+			font-size: 20px;
+			font-weight: bold;
+		}
+		.pulse-buttons {
+			display: flex;
+			gap: 10px;
+			margin-top: 20px;
+		}
+		.pulse-buttons button {
+			width: 60px;
+			height: 60px;
+			font-size: 18px;
+			border-radius: 8px;
+			border: 1px solid #888;
+			background: #fff;
+			cursor: pointer;
+		}
+		.pulse-buttons button:hover {
+			background: #e0e0e0;
+		}
+	</style>
+</head>
+<body>
+	<h1>Robot Araña 7B</h1>
+	<label id="statusLabel" class="status-label" for="pulseOne">Apagado</label>
+	<div class="cross-buttons">
+		<div class="empty"></div>
+		<button id="up">&#8593;</button>
+		<div class="empty"></div>
+		<button id="left">&#8592;</button>
+		<div class="empty"></div>
+		<button id="right">&#8594;</button>
+		<div class="empty"></div>
+		<button id="down">&#8595;</button>
+		<div class="empty"></div>
+	</div>
+	<div class="pulse-buttons" aria-label="Pulso">
+		<button id="pulseOne" type="button">1</button>
+		<button id="pulseZero" type="button">0</button>
+	</div>
+
+	<script>
+		let estado = 0;
+		const statusLabel = document.getElementById("statusLabel");
+
+		function enviarPulso(valor) {
+			estado = valor;
+			statusLabel.textContent = `Estado: ${estado}`;
+			window.dispatchEvent(new CustomEvent("pulso", { detail: estado }));
+			console.log(estado);
+		}
+
+		document.getElementById("pulseOne").addEventListener("click", () => enviarPulso(1));
+		document.getElementById("pulseZero").addEventListener("click", () => enviarPulso(0));
+	</script>
+</body>
+</html>
