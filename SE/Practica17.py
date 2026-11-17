@@ -11,8 +11,8 @@ Pin(14, Pin.OUT).value(0)
 vel_m1 = PWM(Pin(33), freq=1000)
 
 
-trig = Pin(34, Pin.OUT)
-echo = Pin(35, Pin.IN)
+trig = Pin(5, Pin.OUT)
+echo = Pin(18, Pin.IN)
 
 led_verde = Pin(32, Pin.OUT)
 led_amarillo = Pin(13, Pin.OUT)
