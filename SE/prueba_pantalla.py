@@ -8,8 +8,8 @@ try:
     esp = serial.Serial(PUERTO, 115200, timeout=0.3)  # timeout corto: leemos en bucle
     time.sleep(2)  # el ESP32 se reinicia al abrir el puerto
 except serial.SerialException as e:
-    messagebox.showerror("Error de puerto", f"No se pudo abrir {PUERTO}:\n{e}")
-    raise SystemExit
+  messagebox.showerror("Error de puerto", f"No se pudo abrir {PUERTO}:\n{e}")
+  raise SystemExit
 
 buenos = malos = 0
 ESPERA = 5  # segundos entre arnés y arnés
