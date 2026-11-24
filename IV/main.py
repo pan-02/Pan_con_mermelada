@@ -1,16 +1,21 @@
-
 from machine import Pin
 import time
+import sys
+import select
 
-#DECLARACIÓN DE PINES
+# --- Configuración ---
 TRIGGER_PIN = 22
 ECHO_PIN = 21
+BOMBA_PIN = 2
+
 DISTANCIA_VACIO_CM = 20
 DISTANCIA_LLENO_CM = 5
 TIEMPO_MAXIMO_ECO_US = 30000
+INTERVALO_MEDICION_MS = 5000  # cada cuánto se mide y se manda el dato
 
 trigger = Pin(TRIGGER_PIN, Pin.OUT)
 echo = Pin(ECHO_PIN, Pin.IN)
+bomba_pin = Pin(BOMBA_PIN, Pin.OUT)  # se crea una sola vez, no en cada llamada
 
 
 def medir_distancia_cm():
@@ -21,13 +26,11 @@ def medir_distancia_cm():
     trigger.value(0)
 
     inicio_espera = time.ticks_us()
-
     while echo.value() == 0:
         if time.ticks_diff(time.ticks_us(), inicio_espera) > TIEMPO_MAXIMO_ECO_US:
             return None
 
     inicio_echo = time.ticks_us()
-
     while echo.value() == 1:
         if time.ticks_diff(time.ticks_us(), inicio_echo) > TIEMPO_MAXIMO_ECO_US:
             return None
@@ -40,41 +43,59 @@ def medir_distancia_cm():
 
     return distancia
 
-def porcentaje_llenado():
-    distancia = medir_distancia_cm()
-    if distancia is None:
-        return None
+
+def calcular_porcentaje(distancia):
+    # Ya NO vuelve a medir: recibe la distancia que ya mediste una vez
     porcentaje = (DISTANCIA_VACIO_CM - distancia) / (DISTANCIA_VACIO_CM - DISTANCIA_LLENO_CM) * 100
-    return max(0, min(100, porcentaje))  # Limita el porcentaje entre 0 y 100
+    return max(0, min(100, porcentaje))
+
 
 def bomba(encendida):
-    if encendida:
-        Pin(2, Pin.OUT).value(1)  # Enciende la bomba
-        #Pin(2, Pin.OUT).value(0)  # Asegura que el pin esté en alto
-    else:
-        Pin(2, Pin.OUT).value(0)  # Apaga la bomba
-        #Pin(2, Pin.OUT).value(1)  # Asegura que el pin esté en bajo
+    bomba_pin.value(1 if encendida else 0)
 
+
+# --- Lectura no bloqueante del puerto serial (no usa input()) ---
+modo = "APAGADO"
+buffer_entrada = ""
+
+
+def revisar_comandos():
+    global modo, buffer_entrada
+    while select.select([sys.stdin], [], [], 0)[0]:
+        caracter = sys.stdin.read(1)
+        if caracter == "\n":
+            comando = buffer_entrada.strip()  # limpia espacios y el \r sobrante
+            if comando in ("AUTOMATICO", "MANUAL", "APAGADO"):
+                modo = comando
+            buffer_entrada = ""
+        else:
+            buffer_entrada += caracter
+
+
+# --- Ciclo principal ---
+ultimo_tiempo = time.ticks_ms()
 
 while True:
-    dato = input()
-    if dato == "AUTOMATICO":
-        distancia = medir_distancia_cm()
-        if distancia is not None:
-            porcentaje = porcentaje_llenado()
-            print(porcentaje)
-            time.sleep(5)  # Espera un segundo antes de la siguiente medición
-            if distancia <= DISTANCIA_LLENO_CM:
-                bomba(True)
-            elif distancia > DISTANCIA_LLENO_CM:
-                bomba(False)
-    
-    elif dato == "MANUAL":
-        porcentaje = porcentaje_llenado()
-        print(porcentaje)
-        time.sleep(5)  # Espera un segundo antes de la siguiente medición
+    revisar_comandos()  # nunca bloquea, revisa si llegó un comando nuevo
 
-    elif dato == "APAGADO":
-        bomba(False)
+    if time.ticks_diff(time.ticks_ms(), ultimo_tiempo) >= INTERVALO_MEDICION_MS:
+        ultimo_tiempo = time.ticks_ms()
 
+        if modo == "AUTOMATICO":
+            distancia = medir_distancia_cm()
+            if distancia is not None:
+                print(calcular_porcentaje(distancia))
+                if distancia > DISTANCIA_LLENO_CM:
+                    bomba(True)   # todavía no llega al nivel lleno: sigue llenando
+                else:
+                    bomba(False)  # ya alcanzó el nivel lleno: apaga la bomba
 
+        elif modo == "MANUAL":
+            distancia = medir_distancia_cm()
+            if distancia is not None:
+                print(calcular_porcentaje(distancia))
+
+        elif modo == "APAGADO":
+            bomba(False)
+
+    time.sleep_ms(20)  # pausa corta, solo para no saturar el CPU
