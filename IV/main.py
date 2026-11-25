@@ -11,7 +11,7 @@ BOMBA_PIN = 2
 DISTANCIA_VACIO_CM = 20
 DISTANCIA_LLENO_CM = 5
 TIEMPO_MAXIMO_ECO_US = 30000
-INTERVALO_MEDICION_MS = 5000  # cada cuánto se mide y se manda el dato
+INTERVALO_MEDICION_MS = 500  # cada cuánto se mide y se manda el dato
 
 trigger = Pin(TRIGGER_PIN, Pin.OUT)
 echo = Pin(ECHO_PIN, Pin.IN)
@@ -65,8 +65,10 @@ def revisar_comandos():
         caracter = sys.stdin.read(1)
         if caracter == "\n":
             comando = buffer_entrada.strip()  # limpia espacios y el \r sobrante
-            if comando in ("AUTOMATICO", "MANUAL", "APAGADO"):
+            if comando in ("AUTOMATICO", "MANUAL", "APAGADO") and comando != modo:
                 modo = comando
+                if modo != "AUTOMATICO":
+                    bomba(False)  # reacciona de inmediato, no espera al siguiente ciclo
             buffer_entrada = ""
         else:
             buffer_entrada += caracter
@@ -92,7 +94,7 @@ while True:
 
         elif modo == "MANUAL":
             distancia = medir_distancia_cm()
-            if distancia is not None:
+            if distancia is not Non.e:
                 print(calcular_porcentaje(distancia))
 
         elif modo == "APAGADO":
