@@ -65,20 +65,34 @@
 		.pulse-buttons button:hover {
 			background: #e0e0e0;
 		}
+		#connectionButton {
+			margin-bottom: 16px;
+			padding: 10px 16px;
+			font-size: 16px;
+		}
+		#connectionStatus {
+			margin-bottom: 12px;
+		}
+		.cross-buttons button {
+			touch-action: none;
+			user-select: none;
+		}
 	</style>
 </head>
 <body>
 	<h1>Robot Araña 7B</h1>
-	<label id="statusLabel" class="status-label" for="pulseOne">Apagado</label>
+	<button id="connectionButton" type="button">Conectar por Bluetooth</button>
+	<div id="connectionStatus" role="status">Bluetooth: desconectado</div>
+	<label id="statusLabel" class="status-label">Estado: sin conexión</label>
 	<div class="cross-buttons">
 		<div class="empty"></div>
-		<button id="up">&#8593;</button>
+		<button id="up" type="button" disabled>&#8593;</button>
 		<div class="empty"></div>
-		<button id="left">&#8592;</button>
+		<button id="left" type="button" disabled>&#8592;</button>
 		<div class="empty"></div>
-		<button id="right">&#8594;</button>
+		<button id="right" type="button" disabled>&#8594;</button>
 		<div class="empty"></div>
-		<button id="down">&#8595;</button>
+		<button id="down" type="button" disabled>&#8595;</button>
 		<div class="empty"></div>
 	</div>
 	<div class="pulse-buttons" aria-label="Pulso">
@@ -89,16 +103,140 @@
 	<script>
 		let estado = 0;
 		const statusLabel = document.getElementById("statusLabel");
+		const connectionButton = document.getElementById("connectionButton");
+		const connectionStatus = document.getElementById("connectionStatus");
+		const movementButtons = [
+			["up", "UP"],
+			["down", "DOWN"],
+			["left", "LEFT"],
+			["right", "RIGHT"]
+		];
+		const serviceUuid = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
+		const txUuid = "6e400003-b5a3-f393-e0a9-e50e24dcca9e";
+		const rxUuid = "6e400002-b5a3-f393-e0a9-e50e24dcca9e";
+		let device = null;
+		let txCharacteristic = null;
+		let rxCharacteristic = null;
+		let writeQueue = Promise.resolve();
+		let activeCommand = null;
+
+		function setControlsEnabled(enabled) {
+			movementButtons.forEach(([id]) => {
+				document.getElementById(id).disabled = !enabled;
+			});
+		}
 
 		function enviarPulso(valor) {
 			estado = valor;
-			statusLabel.textContent = `Estado: ${estado}`;
 			window.dispatchEvent(new CustomEvent("pulso", { detail: estado }));
 			console.log(estado);
 		}
 
 		document.getElementById("pulseOne").addEventListener("click", () => enviarPulso(1));
 		document.getElementById("pulseZero").addEventListener("click", () => enviarPulso(0));
+
+		function mostrarError(error) {
+			connectionStatus.textContent = `Error Bluetooth: ${error.message}`;
+		}
+
+		function enviarComando(comando) {
+			if (!rxCharacteristic || !device || !device.gatt.connected) {
+				connectionStatus.textContent = "Bluetooth: desconectado";
+				return;
+			}
+
+			const characteristic = rxCharacteristic;
+			const payload = new TextEncoder().encode(`${comando}\n`);
+			writeQueue = writeQueue.then(() => characteristic.writeValue(payload)).catch(mostrarError);
+			return writeQueue;
+		}
+
+		function recibirEstado(event) {
+			const message = new TextDecoder().decode(event.target.value).trim();
+			if (message.startsWith("ESTADO:")) {
+				statusLabel.textContent = `Estado: ${message.slice(7)}`;
+			} else {
+				statusLabel.textContent = message;
+			}
+		}
+
+		function alDesconectar() {
+			txCharacteristic = null;
+			rxCharacteristic = null;
+			activeCommand = null;
+			setControlsEnabled(false);
+			connectionButton.textContent = "Conectar por Bluetooth";
+			connectionStatus.textContent = "Bluetooth: desconectado";
+			statusLabel.textContent = "Estado: sin conexión";
+		}
+
+		async function conectar() {
+			if (!navigator.bluetooth) {
+				throw new Error("Web Bluetooth no está disponible. Abre esta página en Chrome o Edge mediante HTTPS o localhost.");
+			}
+
+			device = await navigator.bluetooth.requestDevice({
+				filters: [{ namePrefix: "Robot Arana 7B" }],
+				optionalServices: [serviceUuid]
+			});
+			device.addEventListener("gattserverdisconnected", alDesconectar);
+			const server = await device.gatt.connect();
+			const service = await server.getPrimaryService(serviceUuid);
+			txCharacteristic = await service.getCharacteristic(txUuid);
+			rxCharacteristic = await service.getCharacteristic(rxUuid);
+			txCharacteristic.addEventListener("characteristicvaluechanged", recibirEstado);
+			await txCharacteristic.startNotifications();
+			connectionButton.textContent = "Desconectar";
+			connectionStatus.textContent = `Bluetooth: conectado a ${device.name}`;
+			await enviarComando("STATUS");
+			setControlsEnabled(true);
+		}
+
+		connectionButton.addEventListener("click", async () => {
+			if (device && device.gatt.connected) {
+				device.gatt.disconnect();
+				return;
+			}
+
+			connectionButton.disabled = true;
+			try {
+				await conectar();
+			} catch (error) {
+				mostrarError(error);
+			} finally {
+				connectionButton.disabled = false;
+			}
+		});
+
+		movementButtons.forEach(([id, command]) => {
+			const button = document.getElementById(id);
+			button.addEventListener("pointerdown", event => {
+				event.preventDefault();
+				if (button.disabled || activeCommand) {
+					return;
+				}
+				activeCommand = command;
+				button.setPointerCapture(event.pointerId);
+				enviarComando(command);
+			});
+
+			const stopMovement = () => {
+				if (activeCommand !== command) {
+					return;
+				}
+				activeCommand = null;
+				enviarComando("STOP");
+			};
+			button.addEventListener("pointerup", stopMovement);
+			button.addEventListener("pointercancel", stopMovement);
+		});
+
+		window.addEventListener("blur", () => {
+			if (activeCommand) {
+				activeCommand = null;
+				enviarComando("STOP");
+			}
+		});
 	</script>
 </body>
 </html>
