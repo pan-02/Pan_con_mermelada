@@ -1,29 +1,60 @@
-from machine import Pin,ADC
+from machine import Pin
 from time import sleep
 
-adc=ADC(Pin(15)); adc.atten(ADC.ATTN_11DB)
-p=[Pin(i,Pin.OUT) for i in (2,4,16,17)]
-s=[[1,0,0,1],[1,0,0,0],[1,1,0,0],[0,1,0,0],
-   [0,1,1,0],[0,0,1,0],[0,0,1,1],[0,0,0,1]]
+# Mapa del teclado matricial 4x4
+KEYS = [
+    ['1','2','3','A'],
+    ['4','5','6','B'],
+    ['7','8','9','C'],
+    ['*','0','#','D']
+]
 
-t={230:'1',500:'2',800:'3',1100:'4',1400:'5',
-   1700:'6',2000:'7',2500:'8',3000:'9',
-   3500:'0',4095:'#'}
+# Filas como salida y columnas como entrada con pull-up (igual que el código 1)
+row_pins = [Pin(p, Pin.OUT) for p in (13, 12, 14, 27)]
+col_pins = [Pin(p, Pin.IN, Pin.PULL_UP) for p in (26, 25, 33, 32)]
 
-n=''
+# Bobinas del motor a pasos: los pines 14, 27, 26 y 25 ya los usa el teclado, por eso cambié a 18, 19, 21 y 22
+motor = [Pin(i, Pin.OUT) for i in (18, 19, 21, 22)]
 
-while 1:
-    v=adc.read()
-    for r,k in t.items():
-        if abs(v-r)<120:
-            if k=='#':
-                a=int(n)
-                pasos=int(a*2048/360)
+# Secuencia de medios pasos para las 4 bobinas
+secuencia = [[1,0,0,1],[1,0,0,0],[1,1,0,0],[0,1,0,0],
+             [0,1,1,0],[0,0,1,0],[0,0,1,1],[0,0,0,1]]
+
+def leer_tecla():
+    # Activa una fila a la vez (en 0) y revisa si alguna columna se va a 0
+    for i, fila in enumerate(row_pins):
+        for r in row_pins:
+            r.value(1)
+        fila.value(0)
+        for j, col in enumerate(col_pins):
+            if col.value() == 0:
+                sleep(0.02)  # anti-rebote
+                return KEYS[i][j]
+    return None
+
+dato = ""  # Aquí se acumulan los dígitos del ángulo
+
+while True:
+    tecla = leer_tecla()
+
+    if tecla:
+        if tecla == '#':
+            # '#' confirma: convierte el ángulo escrito en pasos y mueve el motor
+            if dato:
+                angulo = int(dato)
+                pasos = int(angulo * 2048 / 360)
                 for _ in range(pasos):
-                    for x in s:
-                        for i in range(4): p[i].value(x[i])
-                        sleep(.002)
-                print("Angulo:",a)
-                n=''
-            else:n+=k
-            sleep(.3)
+                    for fase in secuencia:
+                        for i in range(4):
+                            motor[i].value(fase[i])  # Energiza las bobinas según la fase
+                        sleep(0.002)
+                print("Angulo:", angulo)
+            dato = ""
+        elif tecla == '*':
+            # '*' borra lo escrito por si te equivocas
+            dato = ""
+        elif tecla.isdigit():
+            # Solo se guardan números; las letras A-D se ignoran
+            dato += tecla
+
+        sleep(0.3)  # Evita leer la misma pulsación varias veces
