@@ -1,5 +1,5 @@
 from machine import Pin
-from time import sleep
+from time import sleep, sleep_us
 
 # Mapa del teclado matricial 4x4
 KEYS = [
@@ -9,16 +9,19 @@ KEYS = [
     ['*','0','#','D']
 ]
 
-# Filas como salida y columnas como entrada con pull-up (igual que el código 1)
-row_pins = [Pin(p, Pin.OUT) for p in (13, 12, 14, 27)]
-col_pins = [Pin(p, Pin.IN, Pin.PULL_UP) for p in (26, 25, 33, 32)]
+# Teclado: filas como salida y columnas como entrada con pull-up
+row_pins = [Pin(p, Pin.OUT) for p in (19, 18, 5, 23)]
+col_pins = [Pin(p, Pin.IN, Pin.PULL_UP) for p in (22, 4, 21, 15)]
 
-# Bobinas del motor a pasos: los pines 14, 27, 26 y 25 ya los usa el teclado, por eso cambié a 18, 19, 21 y 22
-motor = [Pin(i, Pin.OUT) for i in (18, 19, 21, 22)]
+# Driver DRV8825 en pines que no usa el teclado
+step = Pin(26, Pin.OUT)
+dir_ = Pin(25, Pin.OUT)
+en = Pin(27, Pin.OUT)
 
-# Secuencia de medios pasos para las 4 bobinas
-secuencia = [[1,0,0,1],[1,0,0,0],[1,1,0,0],[0,1,0,0],
-             [0,1,1,0],[0,0,1,0],[0,0,1,1],[0,0,0,1]]
+en.value(0)    # EN en 0 mantiene el driver habilitado
+dir_.value(1)  # Sentido de giro (cámbialo a 0 para invertirlo)
+
+PASOS_VUELTA = 200  # NEMA 17 en paso completo (3200 si usas 1/16)
 
 def leer_tecla():
     # Activa una fila a la vez (en 0) y revisa si alguna columna se va a 0
@@ -32,6 +35,14 @@ def leer_tecla():
                 return KEYS[i][j]
     return None
 
+def mover(pasos):
+    # Cada pulso en STEP hace que el motor avance un paso
+    for _ in range(pasos):
+        step.value(1)
+        sleep_us(1000)
+        step.value(0)
+        sleep_us(1000)
+
 dato = ""  # Aquí se acumulan los dígitos del ángulo
 
 while True:
@@ -42,12 +53,8 @@ while True:
             # '#' confirma: convierte el ángulo escrito en pasos y mueve el motor
             if dato:
                 angulo = int(dato)
-                pasos = int(angulo * 2048 / 360)
-                for _ in range(pasos):
-                    for fase in secuencia:
-                        for i in range(4):
-                            motor[i].value(fase[i])  # Energiza las bobinas según la fase
-                        sleep(0.002)
+                pasos = int(angulo * PASOS_VUELTA / 360)
+                mover(pasos)
                 print("Angulo:", angulo)
             dato = ""
         elif tecla == '*':

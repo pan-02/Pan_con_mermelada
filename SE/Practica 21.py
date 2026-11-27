@@ -17,7 +17,11 @@ def leer_tecla():
         for r in row_pins:
             r.value(1)              # apaga todas las filas
         fila.value(0)               # activa solo la fila actual
+            r.value(1)              # apaga todas las filas
+        fila.value(0)               # activa solo la fila actual
         for j, col in enumerate(col_pins):
+            if col.value() == 0:    # columna en 0 = tecla presionada
+                sleep(0.02)         # antirrebote
             if col.value() == 0:    # columna en 0 = tecla presionada
                 sleep(0.02)         # antirrebote
                 return KEYS[i][j]
@@ -38,7 +42,14 @@ while True:
     tecla = leer_tecla()
     if tecla:
         if tecla == '#':                          # confirma la velocidad tecleada
+        if tecla == '#':                          # confirma la velocidad tecleada
             if n:
+                vel = min(max(int(n), 0), 100)    # limita a 0-100 %
+                en.duty(int(vel / 100 * 1023))    # aplica a ambos motores
+                print("VELOCIDAD DE LOS MOTORES:", vel, "%")
+            n = ''
+        elif tecla == '*':                        # detiene ambos motores
+            en.duty(0)
                 vel = min(max(int(n), 0), 100)    # limita a 0-100 %
                 en.duty(int(vel / 100 * 1023))    # aplica a ambos motores
                 print("VELOCIDAD DE LOS MOTORES:", vel, "%")
@@ -48,6 +59,9 @@ while True:
             n = ''
             print("MOTORES: ALTO")
         elif tecla.isdigit():                     # acumula los dígitos
+            print("MOTORES: ALTO")
+        elif tecla.isdigit():                     # acumula los dígitos
             n += tecla
+            print("# VELOCIDAD:", n)
             print("# VELOCIDAD:", n)
         sleep(0.3)
