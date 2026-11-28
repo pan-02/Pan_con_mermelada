@@ -1,12 +1,7 @@
-from machine import Pin, PWM, ADC
-from time import sleep
-
-m1 = PWM(Pin(17), freq=1000)
-m2 = PWM(Pin(16), freq=1000)
 from machine import Pin, PWM
 from time import sleep
 
-# Mapa del teclado matricial 4x4
+# --- Teclado matricial ---
 KEYS = [
     ['1','2','3','A'],
     ['4','5','6','B'],
@@ -14,76 +9,46 @@ KEYS = [
     ['*','0','#','D']
 ]
 
-# Filas como salida y columnas como entrada con pull-up (igual que el código 1)
-row_pins = [Pin(p, Pin.OUT) for p in (13, 12, 14, 27)]
-col_pins = [Pin(p, Pin.IN, Pin.PULL_UP) for p in (26, 25, 33, 32)]
+row_pins = [Pin(p, Pin.OUT) for p in (19,18,5,23)]
+col_pins = [Pin(p, Pin.IN, Pin.PULL_UP) for p in (22,4,21,15)]
 
-# Motores con PWM: los pines 25 y 26 ya los usa el teclado, por eso cambié a 18 y 19
-m1 = PWM(Pin(18), freq=1000)
-m2 = PWM(Pin(19), freq=1000)
 
 def leer_tecla():
-    # Activa una fila a la vez (en 0) y revisa si alguna columna se va a 0
     for i, fila in enumerate(row_pins):
         for r in row_pins:
-            r.value(1)
-        fila.value(0)
+            r.value(1)              # apaga todas las filas
+        fila.value(0)               # activa solo la fila actual
         for j, col in enumerate(col_pins):
-            if col.value() == 0:
-                sleep(0.02)  # anti-rebote
+            if col.value() == 0:    # columna en 0 = tecla presionada
+                sleep(0.02)         # antirrebote
                 return KEYS[i][j]
     return None
 
-dato = ""  # Aquí se van acumulando los dígitos de la velocidad
+# --- Motores reductores con L293D ---
+in1 = Pin(16, Pin.OUT)              # IN1 e IN3 (pines 2 y 10): sentido adelante
+in2 = Pin(17, Pin.OUT)              # IN2 e IN4 (pines 7 y 15): sentido atrás
+en = PWM(Pin(2), freq=1000)        # EN1 y EN2 (pines 1 y 9): PWM de velocidad
+
+in1.value(1)                        # sentido fijo: adelante
+in2.value(0)
+en.duty(0)                          # los motores inician detenidos
+
+n = ''                              # número que se va tecleando
 
 while True:
     tecla = leer_tecla()
-
     if tecla:
-        if tecla == '#':
-            # '#' confirma: convierte lo escrito en porcentaje (0-100)
-            if dato:
-                p = min(int(dato), 100)
-                duty = int(p * 1023 / 100)  # Convierte el porcentaje a ciclo de trabajo
-                m1.duty(duty)
-                m2.duty(duty)
-                print("Velocidad:", p, "%")
-            dato = ""
-        elif tecla == '*':
-            # '*' borra lo escrito por si te equivocas
-            dato = ""
-        elif tecla.isdigit():
-            # Solo se guardan números; las letras A-D se ignoran
-            dato += tecla
-
-        sleep(0.3)  # Evita leer la misma pulsación varias veces
-adc = ADC(Pin(34))
-adc.atten(ADC.ATTN_11DB)
-
-teclas = {
-    230:'1', 500:'2', 800:'3',
-    1100:'4',1400:'5',1700:'6',
-    2000:'7',2500:'8',3000:'9',
-    3500:'0',4095:'#'
-}
-
-dato = ""
-
-while True:
-    v = adc.read()
-
-    for ref, t in teclas.items():
-        if abs(v-ref) < 120:
-
-            if t == '#':
-                p = int(dato)
-                duty = int(p*1023/100)
-                m1.duty(duty)
-                m2.duty(duty)
-                print("Velocidad:", p, "%")
-                dato = ""
-            else:
-                dato += t
-
-            sleep(0.3)
-            break
+        if tecla == '#':                          # confirma la velocidad tecleada
+            if n:
+                vel = min(max(int(n), 0), 100)    # limita a 0-100 %
+                en.duty(int(vel / 100 * 1023))    # aplica a ambos motores
+                print("VELOCIDAD DE LOS MOTORES:", vel, "%")
+            n = ''
+        elif tecla == '*':                        # detiene ambos motores
+            en.duty(0)
+            n = ''
+            print("MOTORES: ALTO")
+        elif tecla.isdigit():                     # acumula los dígitos
+            n += tecla
+            print("# VELOCIDAD:", n)
+        sleep(0.3)

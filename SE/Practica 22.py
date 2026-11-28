@@ -14,9 +14,9 @@ row_pins = [Pin(p, Pin.OUT) for p in (19, 18, 5, 23)]
 col_pins = [Pin(p, Pin.IN, Pin.PULL_UP) for p in (22, 4, 21, 15)]
 
 # Driver DRV8825 en pines que no usa el teclado
-step = Pin(26, Pin.OUT)
-dir_ = Pin(25, Pin.OUT)
-en = Pin(27, Pin.OUT)
+step = Pin(16, Pin.OUT)
+dir_ = Pin(17, Pin.OUT)
+en = Pin(2, Pin.OUT)
 
 en.value(0)    # EN en 0 mantiene el driver habilitado
 dir_.value(1)  # Sentido de giro (cámbialo a 0 para invertirlo)
