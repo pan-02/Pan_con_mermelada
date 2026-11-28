@@ -6,9 +6,9 @@ import select
 # --- Configuración ---
 TRIGGER_PIN = 22
 ECHO_PIN = 21
-BOMBA_PIN = 2
+BOMBA_PIN = 4
 BUZZER_PIN = 23
-BOTON_BOMBA = 35
+BOTON_BOMBA = 15
 
 DISTANCIA_VACIO_CM = 20
 DISTANCIA_LLENO_CM = 5
@@ -19,7 +19,7 @@ buzzer_pin = Pin(BUZZER_PIN, Pin.OUT, value=0)
 trigger = Pin(TRIGGER_PIN, Pin.OUT)
 echo = Pin(ECHO_PIN, Pin.IN)
 bomba_pin = Pin(BOMBA_PIN, Pin.OUT)  # se crea una sola vez, no en cada llamada
-boton_bomba = Pin(BUZZER_PIN, Pin.IN_PULLUP)
+boton_bomba = Pin(BOTON_BOMBA, Pin.IN)
 
 
 def medir_distancia_cm():
@@ -55,7 +55,7 @@ def calcular_porcentaje(distancia):
 
 
 def bomba(encendida):
-    bomba_pin.value(1 if encendida else 0)
+    bomba_pin.value(0 if encendida else 1)
 
 
 # --- Lectura no bloqueante del puerto serial (no usa input()) ---
@@ -102,10 +102,7 @@ while True:
             distancia = medir_distancia_cm()
             if distancia is not None:
                 print(calcular_porcentaje(distancia))
-                if boton_bomba == 0:
-                    bomba(True)
-                else:
-                    bomba(False)
+                bomba(True)
 
         elif modo == "APAGADO":
             bomba(False)
