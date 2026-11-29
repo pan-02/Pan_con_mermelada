@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+!DOCTYPE html>
 <html lang="es">
 <head>
 	<meta charset="UTF-8">
@@ -34,6 +34,8 @@
 			background: #fff;
 			cursor: pointer;
 			transition: background 0.2s;
+			touch-action: none;
+			user-select: none;
 		}
 		.cross-buttons button:hover {
 			background: #e0e0e0;
@@ -48,23 +50,6 @@
 			font-size: 20px;
 			font-weight: bold;
 		}
-		.pulse-buttons {
-			display: flex;
-			gap: 10px;
-			margin-top: 20px;
-		}
-		.pulse-buttons button {
-			width: 60px;
-			height: 60px;
-			font-size: 18px;
-			border-radius: 8px;
-			border: 1px solid #888;
-			background: #fff;
-			cursor: pointer;
-		}
-		.pulse-buttons button:hover {
-			background: #e0e0e0;
-		}
 		#connectionButton {
 			margin-bottom: 16px;
 			padding: 10px 16px;
@@ -73,9 +58,29 @@
 		#connectionStatus {
 			margin-bottom: 12px;
 		}
-		.cross-buttons button {
+		.z-buttons {
+			display: flex;
+			gap: 10px;
+			margin-top: 20px;
+		}
+		.z-buttons button {
+			width: 60px;
+			height: 60px;
+			font-size: 18px;
+			border-radius: 8px;
+			border: 1px solid #888;
+			background: #fff;
+			cursor: pointer;
 			touch-action: none;
 			user-select: none;
+		}
+		.z-buttons button:hover {
+			background: #e0e0e0;
+		}
+		#modeButton {
+			margin-bottom: 16px;
+			padding: 8px 14px;
+			font-size: 16px;
 		}
 	</style>
 </head>
@@ -83,6 +88,7 @@
 	<h1>Robot Araña 7B</h1>
 	<button id="connectionButton" type="button">Conectar por Bluetooth</button>
 	<div id="connectionStatus" role="status">Bluetooth: desconectado</div>
+	<button id="modeButton" type="button" disabled>Modo: normal</button>
 	<label id="statusLabel" class="status-label">Estado: sin conexión</label>
 	<div class="cross-buttons">
 		<div class="empty"></div>
@@ -95,48 +101,68 @@
 		<button id="down" type="button" disabled>&#8595;</button>
 		<div class="empty"></div>
 	</div>
-	<div class="pulse-buttons" aria-label="Pulso">
-		<button id="pulseOne" type="button">1</button>
-		<button id="pulseZero" type="button">0</button>
+	<div class="z-buttons" aria-label="Eje Z">
+		<button id="zup" type="button" disabled>Z &#8593;</button>
+		<button id="zdown" type="button" disabled>Z &#8595;</button>
 	</div>
 
 	<script>
-		let estado = 0;
 		const statusLabel = document.getElementById("statusLabel");
 		const connectionButton = document.getElementById("connectionButton");
 		const connectionStatus = document.getElementById("connectionStatus");
+		const modeButton = document.getElementById("modeButton");
 		const movementButtons = [
 			["up", "UP"],
 			["down", "DOWN"],
 			["left", "LEFT"],
 			["right", "RIGHT"]
 		];
+		// Botones del eje Z: solo se habilitan en modo cartesiano
+		const zButtons = [
+			["zup", "ZUP"],
+			["zdown", "ZDOWN"]
+		];
 		const serviceUuid = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
 		const txUuid = "6e400003-b5a3-f393-e0a9-e50e24dcca9e";
 		const rxUuid = "6e400002-b5a3-f393-e0a9-e50e24dcca9e";
+		const INTERVALO_REPETICION_MS = 150; // Debe ser menor que TIEMPO_SIN_ORDEN_MS del ESP32 (400 ms)
 		let device = null;
 		let txCharacteristic = null;
 		let rxCharacteristic = null;
 		let writeQueue = Promise.resolve();
 		let activeCommand = null;
+		let heartbeat = null;
+		let modo = "NORMAL"; // NORMAL (avanza y gira) o CARTESIANO (ejes X/Y sin girar)
 
 		function setControlsEnabled(enabled) {
 			movementButtons.forEach(([id]) => {
 				document.getElementById(id).disabled = !enabled;
 			});
+			modeButton.disabled = !enabled;
+			actualizarBotonesZ();
 		}
 
-		function enviarPulso(valor) {
-			estado = valor;
-			window.dispatchEvent(new CustomEvent("pulso", { detail: estado }));
-			console.log(estado);
+		function actualizarBotonesZ() {
+			const habilitar = !modeButton.disabled && modo === "CARTESIANO";
+			zButtons.forEach(([id]) => {
+				document.getElementById(id).disabled = !habilitar;
+			});
 		}
 
-		document.getElementById("pulseOne").addEventListener("click", () => enviarPulso(1));
-		document.getElementById("pulseZero").addEventListener("click", () => enviarPulso(0));
+		function actualizarModo(nuevo) {
+			modo = nuevo;
+			modeButton.textContent = nuevo === "CARTESIANO" ? "Modo: cartesiano (X/Y/Z)" : "Modo: normal";
+			actualizarBotonesZ();
+		}
 
 		function mostrarError(error) {
 			connectionStatus.textContent = `Error Bluetooth: ${error.message}`;
+		}
+
+		// Deja de repetir el comando; el ESP32 se detiene al no recibir señal
+		function detenerRepeticion() {
+			clearInterval(heartbeat);
+			heartbeat = null;
 		}
 
 		function enviarComando(comando) {
@@ -147,12 +173,17 @@
 
 			const characteristic = rxCharacteristic;
 			const payload = new TextEncoder().encode(`${comando}\n`);
-			writeQueue = writeQueue.then(() => characteristic.writeValue(payload)).catch(mostrarError);
+			// Escritura sin respuesta: menor latencia que writeValue
+			writeQueue = writeQueue.then(() => characteristic.writeValueWithoutResponse(payload)).catch(mostrarError);
 			return writeQueue;
 		}
 
 		function recibirEstado(event) {
 			const message = new TextDecoder().decode(event.target.value).trim();
+			if (message.startsWith("MODO:")) {
+				actualizarModo(message.slice(5));
+				return;
+			}
 			if (message.startsWith("ESTADO:")) {
 				statusLabel.textContent = `Estado: ${message.slice(7)}`;
 			} else {
@@ -161,10 +192,12 @@
 		}
 
 		function alDesconectar() {
+			detenerRepeticion();
 			txCharacteristic = null;
 			rxCharacteristic = null;
 			activeCommand = null;
 			setControlsEnabled(false);
+			actualizarModo("NORMAL");
 			connectionButton.textContent = "Conectar por Bluetooth";
 			connectionStatus.textContent = "Bluetooth: desconectado";
 			statusLabel.textContent = "Estado: sin conexión";
@@ -208,7 +241,12 @@
 			}
 		});
 
-		movementButtons.forEach(([id, command]) => {
+		// El ESP32 confirma el cambio y la etiqueta se actualiza con su respuesta
+		modeButton.addEventListener("click", () => {
+			enviarComando(modo === "NORMAL" ? "MODO:CARTESIANO" : "MODO:NORMAL");
+		});
+
+		[...movementButtons, ...zButtons].forEach(([id, command]) => {
 			const button = document.getElementById(id);
 			button.addEventListener("pointerdown", event => {
 				event.preventDefault();
@@ -218,6 +256,8 @@
 				activeCommand = command;
 				button.setPointerCapture(event.pointerId);
 				enviarComando(command);
+				// Mientras el botón siga presionado, se repite el comando
+				heartbeat = setInterval(() => enviarComando(command), INTERVALO_REPETICION_MS);
 			});
 
 			const stopMovement = () => {
@@ -225,15 +265,18 @@
 					return;
 				}
 				activeCommand = null;
+				detenerRepeticion();
 				enviarComando("STOP");
 			};
 			button.addEventListener("pointerup", stopMovement);
 			button.addEventListener("pointercancel", stopMovement);
 		});
 
+		// Si la ventana pierde el foco con un botón presionado, se detiene
 		window.addEventListener("blur", () => {
 			if (activeCommand) {
 				activeCommand = null;
+				detenerRepeticion();
 				enviarComando("STOP");
 			}
 		});
