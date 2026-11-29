@@ -1,40 +1,57 @@
-"""
-Control de 3 motores a pasos (DRV8825) para el robot paralelo (delta de 3 brazos)
-+ comunicacion Bluetooth BLE tipo UART, compatible con el HTML de control que ya tienes.
-
-Por ahora solo esta implementado SUBIR / BAJAR, con los 3 motores sincronizados
-a la misma velocidad (los 3 brazos giran igual -> la plataforma sube/baja recta).
-LEFT/RIGHT se reconocen por BLE pero no mueven nada todavia: requieren la
-cinematica inversa del delta, que queda fuera de alcance por ahora.
-"""
-
 import bluetooth
+from collections import deque
+from machine import Pin, Timer
 from micropython import const
-from machine import Pin, PWM
-from utime import sleep_ms
-
-# ======================= CONFIGURACION DE HARDWARE =======================
-# AJUSTA estos numeros de GPIO segun tu cableado real a los 3 DRV8825.
-PINES_STEP = (26, 25, 32)   # STEP: Motor 1, Motor 2, Motor 3
-PINES_DIR  = (27, 33, 21)   # DIR:  Motor 1, Motor 2, Motor 3
-PIN_ENABLE = 22             # nENABLE compartido por los 3 drivers (activo en bajo)
-
-# Si al probar un motor gira al reves de lo esperado, cambia su posicion a True
-# aqui (sin tocar el resto del codigo ni la logica de subir/bajar).
-INVERTIR_DIR = (False, False, False)
-
-# Velocidad de los 3 motores al subir/bajar, en pasos/segundo.
-# Arranque SIN rampa de aceleracion (se eligio asi para ahorrar tiempo de
-# desarrollo): si un motor pierde pasos o no arranca, lo primero que hay que
-# bajar es este numero. 400 pasos/s = 2 rev/s con el driver en paso completo
-# (200 pasos/rev, tipico en NEMA17).
-PASOS_POR_SEGUNDO = 400
-# ===========================================================================
-
+from utime import sleep_ms, sleep_us, ticks_ms, ticks_diff
+ 
+# ======================================================================
+#  CONFIGURACIÓN (ajusta estos valores a tu robot)
+# ======================================================================
+STEP_PINS = (25, 26, 27)           # Un STEP por driver
+DIR_PINS = (32, 33, 14)            # Un DIR por driver
+EN_PIN = 13                        # EN compartido (activo en bajo)
+INVERTIR = (False, False, False)   # True en el motor que gire al revés
+PASOS_POR_GRADO = 200 * 8 / 360    # 200 pasos/vuelta x 1/8 de micropaso
+LIMITES = ((-30, 30),) * 3         # Recorrido seguro (grados) de cada brazo
+V_MAX = 1000                       # Velocidad máxima (pasos/s)
+V_MIN = 150                        # Velocidad de arranque y de frenado final
+ACEL = 1500                        # Aceleración (pasos/s por segundo)
+TIEMPO_SIN_ORDEN_MS = 400          # Parada automática si deja de llegar señal
+ 
+POSE_INICIAL = (0, 0, 0)
+# Poses (grados) de cada brazo para cada flecha. Son de ejemplo: calíbralas.
+MARCHAS = {
+    "UP":    [(15, -15, 15), (-15, 15, -15)],
+    "DOWN":  [(-15, 15, -15), (15, -15, 15)],
+    "LEFT":  [(15, 15, -15), (-15, -15, 15)],
+    "RIGHT": [(-15, -15, 15), (15, 15, -15)],
+}
+ 
+# Modo cartesiano: el robot se desplaza por los ejes X (lateral) y Y (frontal) sin girar
+# sobre sí mismo, y el eje Z sube o baja el cuerpo. Calibra las poses igual que las marchas.
+EJES = {
+    "Y+": [(15, -15, 15), (-15, 15, -15)],    # Adelante
+    "Y-": [(-15, 15, -15), (15, -15, 15)],    # Atrás
+    "X+": [(15, 0, -15), (-15, 0, 15)],       # Derecha (paso lateral)
+    "X-": [(-15, 0, 15), (15, 0, -15)],       # Izquierda (paso lateral)
+}
+# Eje que mueve cada flecha cuando el modo cartesiano está activo
+FLECHAS_CARTESIANO = {"UP": "Y+", "DOWN": "Y-", "RIGHT": "X+", "LEFT": "X-"}
+ 
+# Eje Z (altura del cuerpo): sube o baja los tres brazos por igual y la altura se
+# mantiene al soltar el botón. Se suma a todas las poses, también en modo normal.
+Z_PASO = 5                 # Grados que cambia la altura en cada movimiento
+Z_LIMITES = (-10, 10)      # Altura mínima y máxima (grados). Su valor máximo + la amplitud
+                           # de la marcha debe caber dentro de LIMITES o la marcha se recorta
+Z_SIGNO = (1, 1, 1)        # Sentido en que cada brazo sube el cuerpo (-1 si lo baja)
+COMANDOS_Z = {"ZUP": 1, "ZDOWN": -1}
+ 
+# ======================================================================
+#  BLUETOOTH (servicio UART de Nordic, el que usa la página web)
+# ======================================================================
 _IRQ_CENTRAL_CONNECT = const(1)
 _IRQ_CENTRAL_DISCONNECT = const(2)
 _IRQ_GATTS_WRITE = const(3)
-
 _UART_UUID = bluetooth.UUID("6e400001-b5a3-f393-e0a9-e50e24dcca9e")
 _UART_TX = bluetooth.UUID("6e400003-b5a3-f393-e0a9-e50e24dcca9e")
 _UART_RX = bluetooth.UUID("6e400002-b5a3-f393-e0a9-e50e24dcca9e")
@@ -45,69 +62,9 @@ _UART_SERVICE = (
         (_UART_RX, bluetooth.FLAG_WRITE | bluetooth.FLAG_WRITE_NO_RESPONSE),
     ),
 )
-
 _DEVICE_NAME = "Robot Arana 7B"
-
-
-class MotoresDelta:
-    """
-    Mueve los 3 motores sincronizados usando PWM de hardware (periferico LEDC
-    del ESP32) en los 3 pines STEP, los 3 a la misma frecuencia.
-
-    Por que asi y no con un bucle o temporizador por software: los 3 motores
-    de un delta tienen que girar exactamente igual para que la plataforma
-    suba/baje recta (como una mesa sobre 3 patas iguales: si una pata se
-    mueve mas rapido que las otras, la mesa se inclina). El LEDC genera los
-    pulsos de STEP por hardware sin que la CPU tenga que intervenir pulso a
-    pulso, asi los 3 quedan sincronizados entre si y el loop principal queda
-    libre para seguir atendiendo el Bluetooth sin bloqueos.
-    """
-
-    def __init__(self):
-        self._enable = Pin(PIN_ENABLE, Pin.OUT)
-        self._enable.value(0)  # 0 = drivers habilitados. Se deja siempre
-                                # habilitado (no se apaga al detenerse) para
-                                # que los motores mantengan el par de
-                                # sujecion y el delta no caiga por su propio
-                                # peso mientras esta quieto.
-
-        self._dir_pins = [Pin(p, Pin.OUT) for p in PINES_DIR]
-
-        self._step_pwm = []
-        for pin_num in PINES_STEP:
-            pwm = PWM(Pin(pin_num), freq=PASOS_POR_SEGUNDO)
-            pwm.duty_u16(0)  # arranca detenido
-            self._step_pwm.append(pwm)
-
-        self._moviendo = False
-
-    def _aplicar_direccion(self, subir):
-        for pin, invertir in zip(self._dir_pins, INVERTIR_DIR):
-            valor = subir != invertir  # XOR logico
-            pin.value(1 if valor else 0)
-
-    def subir(self):
-        self._aplicar_direccion(True)
-        self._arrancar()
-
-    def bajar(self):
-        self._aplicar_direccion(False)
-        self._arrancar()
-
-    def _arrancar(self):
-        for pwm in self._step_pwm:
-            pwm.duty_u16(32768)  # 50% de ciclo util -> pulsos de STEP activos
-        self._moviendo = True
-
-    def detener(self):
-        for pwm in self._step_pwm:
-            pwm.duty_u16(0)
-        self._moviendo = False
-
-    def esta_moviendo(self):
-        return self._moviendo
-
-
+ 
+ 
 class BLEControl:
     def __init__(self):
         self._ble = bluetooth.BLE()
@@ -116,85 +73,224 @@ class BLEControl:
             (_UART_SERVICE,)
         )
         self._connection_handle = None
-        self._pending_command = None
+        self._cola = deque((), 8)      # Cola de comandos: evita que un STOP se pierda
         self._status = "encendido"
         self._ble.irq(self._irq)
         self._advertise()
-
+ 
     def _advertise(self):
         name = _DEVICE_NAME.encode()
         payload = bytearray((2, 0x01, 0x06, len(name) + 1, 0x09))
         payload.extend(name)
         self._ble.gap_advertise(100000, adv_data=payload)
         print("Anunciando BLE como", _DEVICE_NAME)
-
+ 
     def _irq(self, event, data):
         if event == _IRQ_CENTRAL_CONNECT:
             self._connection_handle = data[0]
             print("Cliente Bluetooth conectado")
         elif event == _IRQ_CENTRAL_DISCONNECT:
             self._connection_handle = None
-            self._pending_command = b"STOP"
+            self._cola.append(b"STOP")   # Si se desconecta, el robot se detiene
             print("Cliente Bluetooth desconectado")
             self._advertise()
         elif event == _IRQ_GATTS_WRITE and data[1] == self._rx_handle:
-            self._pending_command = self._ble.gatts_read(self._rx_handle)
-
+            self._cola.append(self._ble.gatts_read(self._rx_handle))
+ 
     def recibir_comando(self):
-        raw_command = self._pending_command
-        self._pending_command = None
-        if raw_command is None:
+        try:
+            raw_command = self._cola.popleft()
+        except IndexError:
             return None
-
         try:
             return raw_command.decode("utf-8").strip().upper()
         except UnicodeError:
             self.enviar_estado("error")
             return None
-
+ 
     def enviar_estado(self, message):
         self._status = message
         if self._connection_handle is None:
             return
-
         payload = ("ESTADO:" + message).encode("utf-8")
         try:
-            self._ble.gatts_notify(
-                self._connection_handle, self._tx_handle, payload
-            )
+            self._ble.gatts_notify(self._connection_handle, self._tx_handle, payload)
         except OSError as error:
             print("No se pudo enviar el estado por BLE:", error)
-
+ 
     def enviar_estado_actual(self):
         self.enviar_estado(self._status)
-
-
-def procesar_comando(comando, control, motores):
+ 
+    def enviar_modo(self, modo):
+        # Mensaje corto (el límite por defecto de BLE son 20 bytes)
+        if self._connection_handle is None:
+            return
+        try:
+            self._ble.gatts_notify(self._connection_handle, self._tx_handle, ("MODO:" + modo).encode())
+        except OSError as error:
+            print("No se pudo enviar el modo por BLE:", error)
+ 
+ 
+# ======================================================================
+#  CONTROL COORDINADO DE LOS 3 BRAZOS
+# ======================================================================
+class Brazos:
+    def __init__(self):
+        self.en = Pin(EN_PIN, Pin.OUT, value=0)    # Energizados: sostienen la posición
+        self.step = [Pin(p, Pin.OUT, value=0) for p in STEP_PINS]
+        self.dir = [Pin(p, Pin.OUT, value=0) for p in DIR_PINS]
+        self.pos = [0, 0, 0]       # Posición de cada motor en pasos (0 = pose inicial)
+        self.delta = [0, 0, 0]     # Pasos que debe dar cada motor en este movimiento
+        self.signo = [1, 1, 1]
+        self.acum = [0, 0, 0]      # Acumulador para repartir los pasos (Bresenham)
+        self.dio_paso = [False, False, False]
+        self.maestro = 0           # Pasos del motor que más recorre: marca el ritmo
+        self.restantes = 0
+        self.v = 0
+        self.t = ticks_ms()
+        self.timer = Timer(0)
+ 
+    def ir_a(self, grados):
+        # Convierte los ángulos pedidos a pasos, recortándolos a los límites de seguridad
+        pasos = []
+        for i in range(3):
+            g = min(max(grados[i], LIMITES[i][0]), LIMITES[i][1])
+            pasos.append(int(g * PASOS_POR_GRADO) - self.pos[i])
+        for i in range(3):
+            self.signo[i] = 1 if pasos[i] >= 0 else -1
+            self.delta[i] = abs(pasos[i])
+            self.dir[i].value(int((pasos[i] >= 0) != INVERTIR[i]))   # DIR antes de mover
+        self.maestro = max(self.delta)
+        if self.maestro == 0:
+            return
+        self.acum = [0, 0, 0]
+        self.restantes = self.maestro
+        self.v = V_MIN
+        self.t = ticks_ms()
+        self.timer.init(freq=V_MIN, mode=Timer.PERIODIC, callback=self._tick)
+ 
+    def _tick(self, t):
+        # En cada tick el motor "maestro" da un paso y los otros dan los suyos
+        # proporcionalmente, así los tres llegan al mismo tiempo a su destino.
+        if self.restantes <= 0:
+            return
+        for i in range(3):
+            self.acum[i] += self.delta[i]
+            if self.acum[i] >= self.maestro:
+                self.acum[i] -= self.maestro
+                self.dio_paso[i] = True
+                self.step[i].value(1)
+            else:
+                self.dio_paso[i] = False
+        sleep_us(3)                # El DRV8825 pide pulsos de al menos ~2 µs
+        for i in range(3):
+            if self.dio_paso[i]:
+                self.step[i].value(0)
+                self.pos[i] += self.signo[i]
+        self.restantes -= 1
+ 
+    def ocupado(self):
+        return self.restantes > 0
+ 
+    def actualizar(self):
+        # Se llama cada ~10 ms: acelera al inicio y frena al acercarse al destino
+        if self.restantes <= 0:
+            if self.v:
+                self.timer.deinit()
+                self.v = 0
+            return
+        ahora = ticks_ms()
+        dt = ticks_diff(ahora, self.t) / 1000
+        self.t = ahora
+        distancia_frenado = self.v * self.v / (2 * ACEL)
+        if self.restantes <= distancia_frenado:
+            self.v = max(V_MIN, self.v - ACEL * dt)
+        else:
+            self.v = min(V_MAX, self.v + ACEL * dt)
+        self.timer.init(freq=int(self.v), mode=Timer.PERIODIC, callback=self._tick)
+ 
+ 
+# ======================================================================
+#  PROGRAMA PRINCIPAL
+# ======================================================================
+control = BLEControl()
+brazos = Brazos()
+modo = "NORMAL"               # NORMAL (avanza y gira) o CARTESIANO (ejes X/Y/Z)
+marcha = None                 # Secuencia de poses en curso (None = detenido)
+indice = 0                    # Siguiente pose de la secuencia
+z_dir = 0                     # Eje Z en curso: 1 sube, -1 baja, 0 quieto
+altura = 0                    # Altura del cuerpo (grados que se suman a todas las poses)
+en_reposo = True              # True si los brazos están en la pose de reposo a esa altura
+ultima_orden = ticks_ms()     # Último comando de movimiento recibido
+ 
+ 
+def con_altura(pose):
+    # El eje Z desplaza los tres brazos por igual: se suma la altura a cada pose
+    return tuple(pose[i] + altura * Z_SIGNO[i] for i in range(3))
+ 
+ 
+def procesar_comando(comando):
+    global marcha, indice, ultima_orden, modo, z_dir
     if comando == "STATUS":
         control.enviar_estado_actual()
+        control.enviar_modo(modo)
     elif comando == "STOP":
-        motores.detener()
+        marcha = None         # Termina el movimiento actual y regresa a la pose de reposo
+        z_dir = 0
         control.enviar_estado("apagado")
-    elif comando == "UP":
-        motores.subir()
-        control.enviar_estado("subiendo")
-    elif comando == "DOWN":
-        motores.bajar()
-        control.enviar_estado("bajando")
-    elif comando in ("LEFT", "RIGHT"):
-        # Movimiento lateral todavia no implementado (requiere la cinematica
-        # inversa del delta). Se responde el estado pero no se mueve nada.
-        control.enviar_estado("no_disponible")
+    elif comando in ("MODO:NORMAL", "MODO:CARTESIANO"):
+        modo = comando[5:]
+        marcha = None         # Al cambiar de modo se detiene y regresa a reposo
+        z_dir = 0
+        control.enviar_modo(modo)
+    elif comando in COMANDOS_Z:
+        if modo == "CARTESIANO":              # El eje Z solo existe en modo cartesiano
+            ultima_orden = ticks_ms()
+            if z_dir == 0:
+                control.enviar_estado("funcionando")
+            marcha = None
+            z_dir = COMANDOS_Z[comando]
+    elif comando in MARCHAS:
+        ultima_orden = ticks_ms()          # Cada repetición reinicia el temporizador de seguridad
+        z_dir = 0
+        if modo == "CARTESIANO":
+            secuencia = EJES[FLECHAS_CARTESIANO[comando]]   # La flecha elige un eje X/Y
+        else:
+            secuencia = MARCHAS[comando]
+        if marcha is not secuencia:
+            marcha = secuencia
+            indice = 0
+            control.enviar_estado("funcionando")
     else:
         print("Comando BLE desconocido:", comando)
         control.enviar_estado("error")
-
-
-control = BLEControl()
-motores = MotoresDelta()
-
+ 
+ 
 while True:
     comando = control.recibir_comando()
     if comando is not None:
-        procesar_comando(comando, control, motores)
+        procesar_comando(comando)
+ 
+    # Si la página dejó de mandar señal mientras se movía, se detiene sola
+    if (marcha is not None or z_dir != 0) and ticks_diff(ticks_ms(), ultima_orden) > TIEMPO_SIN_ORDEN_MS:
+        marcha = None
+        z_dir = 0
+        control.enviar_estado("apagado")
+ 
+    brazos.actualizar()
+    if not brazos.ocupado():
+        if marcha is not None:
+            brazos.ir_a(con_altura(marcha[indice]))        # Siguiente pose de la marcha
+            indice = (indice + 1) % len(marcha)
+            en_reposo = False
+        elif z_dir != 0:
+            nueva = max(Z_LIMITES[0], min(Z_LIMITES[1], altura + z_dir * Z_PASO))
+            if nueva != altura:                            # Sube o baja un escalón de altura
+                altura = nueva
+                brazos.ir_a(con_altura(POSE_INICIAL))
+                en_reposo = True
+        elif not en_reposo:
+            brazos.ir_a(con_altura(POSE_INICIAL))          # Regresa a reposo a la altura actual
+            en_reposo = True
     sleep_ms(10)
+ 
