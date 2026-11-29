@@ -12,7 +12,6 @@ KEYS = [
 row_pins = [Pin(p, Pin.OUT) for p in (19,18,5,23)]
 col_pins = [Pin(p, Pin.IN, Pin.PULL_UP) for p in (22,4,21,15)]
 
-
 def leer_tecla():
     for i, fila in enumerate(row_pins):
         for r in row_pins:
