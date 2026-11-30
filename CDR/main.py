@@ -7,10 +7,10 @@ from utime import sleep_ms, sleep_us, ticks_ms, ticks_diff
 # ======================================================================
 #  CONFIGURACIÓN (ajusta estos valores a tu robot)
 # ======================================================================
-STEP_PINS = (25, 26, 27)           # Un STEP por driver
-DIR_PINS = (32, 33, 14)            # Un DIR por driver
+STEP_PINS = (15,16, 5)           # Un STEP por driver
+DIR_PINS = (4,17, 18)            # Un DIR por driver
 EN_PIN = 13                        # EN compartido (activo en bajo)
-INVERTIR = (False, False, False)   # True en el motor que gire al revés
+INVERTIR = (False, True, True)   # True en el motor que gire al revés
 PASOS_POR_GRADO = 200 * 8 / 360    # 200 pasos/vuelta x 1/8 de micropaso
 LIMITES = ((-30, 30),) * 3         # Recorrido seguro (grados) de cada brazo
 V_MAX = 1000                       # Velocidad máxima (pasos/s)
@@ -198,7 +198,7 @@ class Brazos:
             if self.v:
                 self.timer.deinit()
                 self.v = 0
-            return
+            return 
         ahora = ticks_ms()
         dt = ticks_diff(ahora, self.t) / 1000
         self.t = ahora
@@ -293,4 +293,8 @@ while True:
             brazos.ir_a(con_altura(POSE_INICIAL))          # Regresa a reposo a la altura actual
             en_reposo = True
     sleep_ms(10)
- 
+
+ #ya
+ #son
+ #casi
+ #300
