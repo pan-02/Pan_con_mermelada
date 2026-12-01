@@ -1,4 +1,4 @@
-!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="es">
 <head>
 	<meta charset="UTF-8">
@@ -248,11 +248,20 @@
 
 		[...movementButtons, ...zButtons].forEach(([id, command]) => {
 			const button = document.getElementById(id);
-			button.addEventListener("pointerdown", event => {
-				event.preventDefault();
-				if (button.disabled || activeCommand) {
-					return;
-				}
+				button.addEventListener("pointerdown", event => {
+					event.preventDefault();
+					if (button.disabled) {
+						return;
+					}
+					if (activeCommand && activeCommand !== command) {
+						detenerRepeticion();      // cancela el comando anterior...
+						enviarComando("STOP");    // ...y lo detiene en el ESP32
+					}
+					activeCommand = command;
+					button.setPointerCapture(event.pointerId);
+					enviarComando(command);
+					heartbeat = setInterval(() => enviarComando(command), INTERVALO_REPETICION_MS);
+				});
 				activeCommand = command;
 				button.setPointerCapture(event.pointerId);
 				enviarComando(command);

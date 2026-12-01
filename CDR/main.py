@@ -11,29 +11,29 @@ STEP_PINS = (15,16, 5)           # Un STEP por driver
 DIR_PINS = (4,17, 18)            # Un DIR por driver
 EN_PIN = 13                        # EN compartido (activo en bajo)
 INVERTIR = (False, True, True)   # True en el motor que gire al revés
-PASOS_POR_GRADO = 200 * 8 / 360    # 200 pasos/vuelta x 1/8 de micropaso
+PASOS_POR_GRADO = 200    # 200 pasos/vuelta x 1/8 de micropaso
 LIMITES = ((-30, 30),) * 3         # Recorrido seguro (grados) de cada brazo
-V_MAX = 1000                       # Velocidad máxima (pasos/s)
-V_MIN = 150                        # Velocidad de arranque y de frenado final
-ACEL = 1500                        # Aceleración (pasos/s por segundo)
+V_MAX = 75
+V_MIN = 19
+ACEL  = 100                       # Aceleración (pasos/s por segundo)
 TIEMPO_SIN_ORDEN_MS = 400          # Parada automática si deja de llegar señal
  
 POSE_INICIAL = (0, 0, 0)
 # Poses (grados) de cada brazo para cada flecha. Son de ejemplo: calíbralas.
 MARCHAS = {
-    "UP":    [(15, -15, 15), (-15, 15, -15)],
-    "DOWN":  [(-15, 15, -15), (15, -15, 15)],
-    "LEFT":  [(15, 15, -15), (-15, -15, 15)],
-    "RIGHT": [(-15, -15, 15), (15, 15, -15)],
+    "UP":    [(5, -5, 5), (-5, 5, -5)],
+    "DOWN":  [(-5, 5, -5), (5, -5, 5)],
+    "LEFT":  [(5, 5, -5), (-5, -5, 5)],
+    "RIGHT": [(-5, -5, 5), (5, 5, -5)],
 }
  
 # Modo cartesiano: el robot se desplaza por los ejes X (lateral) y Y (frontal) sin girar
 # sobre sí mismo, y el eje Z sube o baja el cuerpo. Calibra las poses igual que las marchas.
 EJES = {
-    "Y+": [(15, -15, 15), (-15, 15, -15)],    # Adelante
-    "Y-": [(-15, 15, -15), (15, -15, 15)],    # Atrás
-    "X+": [(15, 0, -15), (-15, 0, 15)],       # Derecha (paso lateral)
-    "X-": [(-15, 0, 15), (15, 0, -15)],       # Izquierda (paso lateral)
+    "Y+": [(5, -5, 5), (-5, 5, -5)],    # Adelante
+    "Y-": [(-5, 5, -5), (5, -5, 5)],    # Atrás
+    "X+": [(5, 0, -5), (-5, 0, 5)],       # Derecha (paso lateral)
+    "X-": [(-5, 0, 5), (5, 0, -5)],       # Izquierda (paso lateral)
 }
 # Eje que mueve cada flecha cuando el modo cartesiano está activo
 FLECHAS_CARTESIANO = {"UP": "Y+", "DOWN": "Y-", "RIGHT": "X+", "LEFT": "X-"}
@@ -41,7 +41,7 @@ FLECHAS_CARTESIANO = {"UP": "Y+", "DOWN": "Y-", "RIGHT": "X+", "LEFT": "X-"}
 # Eje Z (altura del cuerpo): sube o baja los tres brazos por igual y la altura se
 # mantiene al soltar el botón. Se suma a todas las poses, también en modo normal.
 Z_PASO = 5                 # Grados que cambia la altura en cada movimiento
-Z_LIMITES = (-10, 10)      # Altura mínima y máxima (grados). Su valor máximo + la amplitud
+Z_LIMITES = (-15, 15)      # Altura mínima y máxima (grados). Su valor máximo + la amplitud
                            # de la marcha debe caber dentro de LIMITES o la marcha se recorta
 Z_SIGNO = (1, 1, 1)        # Sentido en que cada brazo sube el cuerpo (-1 si lo baja)
 COMANDOS_Z = {"ZUP": 1, "ZDOWN": -1}
