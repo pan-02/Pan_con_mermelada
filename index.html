@@ -248,24 +248,18 @@
 
 		[...movementButtons, ...zButtons].forEach(([id, command]) => {
 			const button = document.getElementById(id);
-				button.addEventListener("pointerdown", event => {
-					event.preventDefault();
-					if (button.disabled) {
-						return;
-					}
-					if (activeCommand && activeCommand !== command) {
-						detenerRepeticion();      // cancela el comando anterior...
-						enviarComando("STOP");    // ...y lo detiene en el ESP32
-					}
-					activeCommand = command;
-					button.setPointerCapture(event.pointerId);
-					enviarComando(command);
-					heartbeat = setInterval(() => enviarComando(command), INTERVALO_REPETICION_MS);
-				});
+			button.addEventListener("pointerdown", event => {
+				event.preventDefault();
+				if (button.disabled) {
+					return;
+				}
+				if (activeCommand && activeCommand !== command) {
+					detenerRepeticion();      // cancela el comando anterior...
+					enviarComando("STOP");    // ...y lo detiene en el ESP32
+				}
 				activeCommand = command;
 				button.setPointerCapture(event.pointerId);
 				enviarComando(command);
-				// Mientras el botón siga presionado, se repite el comando
 				heartbeat = setInterval(() => enviarComando(command), INTERVALO_REPETICION_MS);
 			});
 
