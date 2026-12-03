@@ -3,9 +3,15 @@ from tkinter import messagebox
 import serial, time, threading, queue
 
 # Puerto del ESP32 (revisa tu COM en el Administrador de dispositivos)
-PUERTO = "COM9"
+PUERTO = "COM5"
 try:
-    esp = serial.Serial(PUERTO, 115200, timeout=0.3)  # timeout corto: leemos en bucle
+    esp = serial.Serial()
+    esp.port = PUERTO
+    esp.baudrate = 115200
+    esp.timeout = 0.3
+    esp.dtr = False
+    esp.rts = False
+    esp.open()
     time.sleep(2)  # el ESP32 se reinicia al abrir el puerto
 except serial.SerialException as e:
   messagebox.showerror("Error de puerto", f"No se pudo abrir {PUERTO}:\n{e}")

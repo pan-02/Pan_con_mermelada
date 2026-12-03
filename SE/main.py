@@ -13,7 +13,7 @@ PUNTOS_PRUEBA = [
     {"nombre": "Punto 4", "salida": Pin(26, Pin.OUT), "entrada": Pin(19,  Pin.IN)},
     {"nombre": "Punto 5", "salida": Pin(27, Pin.OUT), "entrada": Pin(18, Pin.IN)},
     {"nombre": "Punto 6", "salida": Pin(14, Pin.OUT), "entrada": Pin(5, Pin.IN)},
-    {"nombre": "Punto 7", "salida": Pin(13, Pin.OUT), "entrada": Pin(7, Pin.IN)},
+    {"nombre": "Punto 7", "salida": Pin(13, Pin.OUT), "entrada": Pin(17, Pin.IN)},
     {"nombre": "Punto 8", "salida": Pin(4,  Pin.OUT), "entrada": Pin(16, Pin.IN)},
 ]
 
@@ -90,11 +90,11 @@ LED_ROJO.value(1)   # en espera: rojo encendido
 while True:
     orden = input().strip()
     if orden == "T":
-        if seguridad_activa():
-            fallos = ejecutar_prueba()
-            if fallos is None:
-                print("SEGURIDAD")   # se soltó un botón a medio proceso
-            else:
-                print("OK" if not fallos else "FAIL:" + ",".join(map(str, fallos)))
+        #if seguridad_activa():
+        fallos = ejecutar_prueba()
+        if fallos is None:
+            print("SEGURIDAD")   # se soltó un botón a medio proceso
         else:
-            print("SEGURIDAD")
+                print("OK" if not fallos else "FAIL:" + ",".join(map(str, fallos)))
+        #else:
+         #   print("SEGURIDAD")
